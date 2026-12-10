@@ -1,0 +1,18 @@
+args <- commandArgs(trailingOnly = TRUE)
+if (length(args) != 1L || !args[1] %in% c("smoke", "full")) stop("smoke or full required")
+out <- Sys.getenv("POINT43_OUTPUT_DIR")
+if (!nzchar(out) || file.exists(out) || !dir.exists(dirname(out))) stop("new output directory required")
+suppressPackageStartupMessages(library(data.table))
+scores <- fread("43_GraphBAN/all_scores.csv")
+stopifnot(all(c("gene", "parent_id", "compound_name", "BioSNAP", "BindingDB", "KIBA", "all_three_over_0_5") %in% names(scores)))
+stopifnot(nrow(scores) == 3706L, !anyDuplicated(scores[, .(gene, parent_id)]))
+for (v in c("BioSNAP", "BindingDB", "KIBA")) stopifnot(all(is.finite(scores[[v]])), all(scores[[v]] >= 0), all(scores[[v]] <= 1))
+scores[, selected := BioSNAP > 0.5 & BindingDB > 0.5 & KIBA > 0.5]
+stopifnot(all(scores$selected == as.logical(scores$all_three_over_0_5)))
+if (args[1] == "smoke") scores <- head(scores, 100L)
+selected <- scores[selected == TRUE][, selected := NULL]
+stopifnot(dir.create(out))
+fwrite(selected, file.path(out, "three_model_intersection.csv"))
+fwrite(data.table(evaluated = nrow(scores), selected = nrow(selected), threshold = ">0.5 for each model"), file.path(out, "summary.csv"))
+writeLines("Frozen model scores only; this stage filters existing three-model predictions. It does not run GraphBAN, establish binding, select final drugs, or perform docking.", file.path(out, "scope.txt"))
+cat("COMPLETE", nrow(scores), "pairs", nrow(selected), "selected\n")

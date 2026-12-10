@@ -1,0 +1,40 @@
+library(ggplot2)
+root <- '.'
+args <- commandArgs(trailingOnly=TRUE)
+out <- if (length(args)>0) args[1] else Sys.getenv('OUTPUT_DIR', file.path(root,'31_TIDE'))
+dir.create(out, recursive=TRUE, showWarnings=FALSE)
+s <- read.csv(Sys.getenv('INPUT_21_RISK_MODEL_TCGA_BULK_01_TCGA_RSF_PATIENT_SCORES_CSV', file.path(root,'21_risk_model_TCGA/Bulk/01.TCGA_rsf_patient_scores.csv')))
+t <- read.csv(Sys.getenv('INPUT_31_TIDE_TIDE_SCORES_CSV', file.path(root,'31_TIDE/tide_scores.csv')),check.names=FALSE)
+stopifnot(!anyDuplicated(s$sample_id),!anyDuplicated(t$sample_id),nrow(t)==587)
+ix <- match(t$sample_id,s$sample_id)
+stopifnot(!anyNA(ix))
+s <- s[ix,]
+stopifnot(sum(s$risk_group=='High')==187,sum(s$risk_group=='Low')==400)
+metrics <- c('TIDE','Dysfunction','Exclusion')
+tests <- data.frame(metric=metrics,high_n=187,low_n=400,high_median=NA_real_,low_median=NA_real_,p=NA_real_)
+corr <- data.frame(metric=metrics,n=nrow(s),rho=NA_real_,p=NA_real_)
+long <- data.frame()
+for (i in seq_along(metrics)) {
+ v <- t[[metrics[i]]]
+ stopifnot(all(is.finite(v)),all(is.finite(s$rsf_score)))
+ tests$high_median[i] <- median(v[s$risk_group=='High'])
+ tests$low_median[i] <- median(v[s$risk_group=='Low'])
+ tests$p[i] <- wilcox.test(v[s$risk_group=='High'],v[s$risk_group=='Low'],exact=FALSE)$p.value
+ ct <- suppressWarnings(cor.test(v,s$rsf_score,method='spearman',exact=FALSE))
+ corr$rho[i] <- unname(ct$estimate)
+ corr$p[i] <- ct$p.value
+ long <- rbind(long,data.frame(metric=metrics[i],group=s$risk_group,value=v))
+}
+tests$padj <- p.adjust(tests$p,'BH')
+corr$padj <- p.adjust(corr$p,'BH')
+write.csv(tests,file.path(out,'tide_group_tests.csv'),row.names=FALSE)
+write.csv(corr,file.path(out,'tide_risk_correlation.csv'),row.names=FALSE)
+long$group <- factor(long$group,levels=c('Low','High'))
+p <- ggplot(long,aes(group,value,fill=group))+geom_boxplot(outlier.size=.3)+facet_wrap(~metric,scales='free_y')+scale_fill_manual(values=c(Low='#426B99',High='#D29244'))+labs(x='Risk group',y='Score')+theme_classic()+theme(legend.position='none')
+ggsave(file.path(out,'Fig23a.png'),p,width=9,height=4,dpi=600,bg='white')
+ggsave(file.path(out,'Fig23a.pdf'),p,width=9,height=4,device=cairo_pdf,bg='white')
+p <- ggplot(data.frame(score=s$rsf_score,tide=t$TIDE),aes(score,tide))+geom_point(alpha=.4,size=.8,color='#426B99')+labs(x='Risk score',y='TIDE score')+theme_classic()
+ggsave(file.path(out,'Fig23b_TIDE_correlation.png'),p,width=6,height=4,dpi=600,bg='white')
+ggsave(file.path(out,'Fig23b_TIDE_correlation.pdf'),p,width=6,height=4,device=cairo_pdf,bg='white')
+print(tests)
+print(corr)

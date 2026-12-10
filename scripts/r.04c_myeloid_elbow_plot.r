@@ -1,0 +1,15 @@
+Sys.setenv(OPENBLAS_NUM_THREADS='4', OMP_NUM_THREADS='4')
+suppressPackageStartupMessages(library(Seurat))
+suppressPackageStartupMessages(library(ggplot2))
+args <- commandArgs(trailingOnly=TRUE)
+out <- if (length(args)) args[1] else '04_key_cells_lipoic'
+obj <- readRDS(if (length(args) >= 2) args[2] else '00_resources/working_cell_v1/myeloid_subclusters.rds')
+stdev <- Stdev(obj, reduction='pca')
+stopifnot(length(stdev)==20, ncol(obj)==3538)
+
+d <- data.frame(PC=seq_along(stdev), stdev=stdev, variance_fraction=stdev^2/sum(stdev^2))
+dir.create(out, recursive=TRUE, showWarnings=FALSE)
+write.csv(d, file.path(out,'01.myeloid_pca_stdev.csv'), row.names=FALSE)
+p <- ggplot(d,aes(PC,stdev))+geom_line(color='#537f91',linewidth=.55)+geom_point(color='#537f91',size=1.8)+geom_vline(xintercept=15,linetype='dashed',color='#b74b4b',linewidth=.5)+scale_x_continuous(breaks=1:20)+labs(x='Principal component',y='Standard deviation')+theme_classic(base_size=13)
+png(file.path(out,'Fig3_myeloid_elbow.png'),width=4800,height=3400,res=600,type='cairo'); print(p); dev.off()
+cairo_pdf(file.path(out,'Fig3_myeloid_elbow.pdf'),width=8,height=5.667); print(p); dev.off()

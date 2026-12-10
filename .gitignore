@@ -1,0 +1,26 @@
+# Data & intermediate artifacts (never commit raw or private data)
+data/
+raw/
+00_rawdata/
+00_resources/
+results/
+outputs/
+*.rds
+*.RData
+*.h5ad
+*.h5
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.zip
+*.tar.gz
+*.docx
+*.pdf
+__pycache__/
+*.pyc
+.DS_Store
+.Rhistory
+.Rproj.user/
+.scratch/
+logs/
